@@ -70,13 +70,16 @@ jobs:
           # so both the tests and the app need it. The checkout exists for the
           # image build; install it here too or every shell test fails at import.
           pip install -e ../strategy-cores
-          # Cap ta-lib below 0.8.2: that release dropped the cp39/cp310 wheels,
-          # so pip falls back to the sdist and fails -- compiling it needs the
-          # ta-lib C headers, which nothing here installs. 0.8.1 ships cp39 to
-          # cp314, so it covers this 3.11 runner and the 3.10 image alike.
-          # Upstream 0.8.3.post1 and 0.8.4 ship cp310-cp315 again: drop the cap
-          # here and in the Dockerfile once the image moves off 3.10.
-          pip install -e ../vnpy-live-trading "ta-lib<0.8.2"
+          # ta-lib stays at 0.8.1: that is the version the image runs today, and
+          # moving the Python base should not also move a native library.
+          # 0.8.2 dropped the cp39/cp310 wheels (pip falls back to the sdist,
+          # which needs ta-lib's C headers that nothing here installs); 0.8.4
+          # ships cp310-cp315 and would work on 3.11. Drop the cap in its own
+          # round, together with a ta-lib version bump.
+          # pandas<3 for the same reason the Dockerfile pins it: 3.11 resolves
+          # to pandas 3.x, and the 3.0 behaviour changes are silent. The CI
+          # stack has to be the one the image ships.
+          pip install -e ../vnpy-live-trading "ta-lib<0.8.2" "pandas<3"
           # The extra is named `dev`, not `test`; asking for a missing extra is a
           # warning, not an error, so `.[test]` silently installed nothing and
           # the old `|| pip install pytest` fallback never ran.

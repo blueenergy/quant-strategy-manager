@@ -1,5 +1,5 @@
 # Stage 1: Build all Python packages
-FROM python:3.10-slim AS builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /app
 
@@ -21,13 +21,18 @@ WORKDIR /app/strategy-cores
 RUN pip install --no-cache-dir --prefix=/install -e .
 
 # 3. Install vnpy-live-trading
-# ta-lib 上界：0.8.2 只发了 cp315 的 wheel，cp39 上 pip 会回落到 sdist，而编译它
-# 需要 ta-lib 的 C 头文件 —— 这个镜像里没有 ⇒ 构建失败（2026-10-16 实测）。
-# 0.8.1 是最后一个带 cp39/cp310 manylinux wheel 的版本，上游恢复 wheel 后可以撤掉。
+# ta-lib 固定在 0.8.1：这是镜像现在跑着的版本，换 Python 基础镜像不该顺带换
+# 原生库。0.8.2 丢了 cp39/cp310 的 wheel（pip 回落到 sdist，编译它需要
+# ta-lib 的 C 头文件 —— 这个镜像里没有 ⇒ 构建失败，2026-10-16 实测）；
+# 0.8.4 补回了 cp310–cp315，在 3.11 上能用。撤上界单独一轮做，和 ta-lib
+# 版本升级一起。
+# pandas 固定在 2.x：3.11 上 pip 会解析到 pandas 3.x，而 3.0 的 copy-on-write
+# 与 dtype 语义变化是静默的 —— 实盘链路不能在这种改动里换 pandas 大版本。
+# pandas 3 的迁移单独一轮做。
 WORKDIR /app
 COPY vnpy-live-trading/ /app/vnpy-live-trading/
 WORKDIR /app/vnpy-live-trading
-RUN pip install --no-cache-dir --prefix=/install -e . "ta-lib<0.8.2"
+RUN pip install --no-cache-dir --prefix=/install -e . "ta-lib<0.8.2" "pandas<3"
 
 # 4. Install quant-strategy-manager
 WORKDIR /app
@@ -36,7 +41,9 @@ COPY quant-strategy-manager/src ./src
 RUN pip install --no-cache-dir --prefix=/install -e ".[api]"
 
 # Stage 2: Runtime image (no build tools)
-FROM python:3.10-slim
+# Must match the builder's minor version: stage 1 installs into /usr/local and
+# stage 2 copies it over, so a cp311 build in a cp310 image would not import.
+FROM python:3.11-slim
 
 WORKDIR /app
 
