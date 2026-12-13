@@ -119,8 +119,14 @@ jobs:
     # guards both legs. A healthy cold build is ~10 min and a warm one ~2.
     # On a slow ACR relay day the layer copy alone can exceed 20 minutes and
     # the job is cancelled -- which skips the bump and leaves the old image
-    # live (2026-10-31: two runs died this way). 50 gives the relay room.
-    timeout-minutes: 50
+    # live (2026-10-31: two runs died this way).
+    #
+    # 2026-12-13: 50 was not enough for this image. The build itself took 2
+    # minutes and the ghcr push 9 seconds; the ACR leg then produced no output
+    # at all for 39 minutes and the job was cancelled at the 50-minute mark.
+    # The image is 1.58 GB, mostly pyside6, and the cross-border write is what
+    # stalls. 90 gives the leg room, the same budget quantAnalyzer uses.
+    timeout-minutes: 90
     steps:
       - name: Checkout quant-strategy-manager
         uses: actions/checkout@v4
