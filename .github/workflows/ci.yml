@@ -56,7 +56,10 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          # 3.11 is the CI baseline across the repos. The runtime image
+          # (Dockerfile) is still python:3.10-slim and has to follow; until it
+          # does, CI no longer covers the version the image ships.
+          python-version: '3.11'
 
       - name: Install dependencies
         working-directory: quant-strategy-manager
@@ -67,11 +70,12 @@ jobs:
           # so both the tests and the app need it. The checkout exists for the
           # image build; install it here too or every shell test fails at import.
           pip install -e ../strategy-cores
-          # Cap ta-lib below 0.8.2: that release ships cp315 wheels only, so pip
-          # falls back to the sdist on 3.10 and fails -- compiling it needs the
-          # ta-lib C headers, which nothing here installs. 0.8.1 is the last
-          # release with cp39/cp310 manylinux wheels; drop the cap when upstream
-          # ships them again.
+          # Cap ta-lib below 0.8.2: that release dropped the cp39/cp310 wheels,
+          # so pip falls back to the sdist and fails -- compiling it needs the
+          # ta-lib C headers, which nothing here installs. 0.8.1 ships cp39 to
+          # cp314, so it covers this 3.11 runner and the 3.10 image alike.
+          # Upstream 0.8.3.post1 and 0.8.4 ship cp310-cp315 again: drop the cap
+          # here and in the Dockerfile once the image moves off 3.10.
           pip install -e ../vnpy-live-trading "ta-lib<0.8.2"
           # The extra is named `dev`, not `test`; asking for a missing extra is a
           # warning, not an error, so `.[test]` silently installed nothing and
