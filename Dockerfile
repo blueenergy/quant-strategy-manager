@@ -21,18 +21,20 @@ WORKDIR /app/strategy-cores
 RUN pip install --no-cache-dir --prefix=/install -e .
 
 # 3. Install vnpy-live-trading
-# ta-lib 固定在 0.8.1：这是镜像现在跑着的版本，换 Python 基础镜像不该顺带换
-# 原生库。0.8.2 丢了 cp39/cp310 的 wheel（pip 回落到 sdist，编译它需要
-# ta-lib 的 C 头文件 —— 这个镜像里没有 ⇒ 构建失败，2026-10-16 实测）；
-# 0.8.4 补回了 cp310–cp315，在 3.11 上能用。撤上界单独一轮做，和 ta-lib
-# 版本升级一起。
-# pandas 固定在 2.x：3.11 上 pip 会解析到 pandas 3.x，而 3.0 的 copy-on-write
-# 与 dtype 语义变化是静默的 —— 实盘链路不能在这种改动里换 pandas 大版本。
-# pandas 3 的迁移单独一轮做。
+# vnpy 家族用 --no-deps 装：它的依赖闭包里有整套 Qt 桌面 GUI（pyside6、
+# pyqtgraph、qdarkstyle、nbformat），无头服务一个模块都走不到 ——
+# pyside6 只在 vnpy/trader/ui/ 和 vnpy/chart/widget.py 里被 import，
+# 我们用的回测路径直接用 plotly。那套 Qt 是 650 MB，占镜像四成，
+# 跨境推 ACR 会卡死（2026-12-13：推送 39 分钟无输出被超时 kill）。
+# 真正要装的库写在 vnpy-live-trading/requirements-headless.txt，CI 用同一份，
+# 于是 CI 测的就是镜像里那套栈。
+# 里面的 pandas<3 和 ta-lib<0.8.2 是刻意的，理由见那个文件的头注释。
 WORKDIR /app
 COPY vnpy-live-trading/ /app/vnpy-live-trading/
 WORKDIR /app/vnpy-live-trading
-RUN pip install --no-cache-dir --prefix=/install -e . "ta-lib<0.8.2" "pandas<3"
+RUN pip install --no-cache-dir --prefix=/install --no-deps -e . \
+        "vnpy>=4.5.0,<5" "vnpy-ctastrategy>=1.4.1,<2" "vnpy-sqlite>=1.1.3,<2" \
+    && pip install --no-cache-dir --prefix=/install -r requirements-headless.txt
 
 # 4. Install quant-strategy-manager
 WORKDIR /app
